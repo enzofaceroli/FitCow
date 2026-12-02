@@ -1,21 +1,14 @@
 
 import torch
 import torch.nn as nn
-
+import timm
 from torchvision.models import (
-    densenet121,
-    DenseNet121_Weights,
-    resnet18,
-    ResNet18_Weights,
-    resnet50,
-    ResNet50_Weights,
-    vgg16,
-    VGG16_Weights,
     convnext_tiny,
     ConvNeXt_Tiny_Weights
 )
 
 from coral_pytorch.layers import CoralLayer
+
 
 def get_output_layer(in_features, num_classes, method=None):
     if method is None:
@@ -28,92 +21,93 @@ def get_output_layer(in_features, num_classes, method=None):
         return nn.Linear(in_features, num_classes - 1)
 
     else:
-        raise ValueError(
-            f"Invalid method: {method}"
-        )
+        raise ValueError(f"Invalid method: {method}")
 
-def build_densenet121(num_classes=5, freeze_backbone=True, method=None):
-    model = densenet121(weights=DenseNet121_Weights.DEFAULT)
 
-    if freeze_backbone:
+def configure_backbone(model, freeze_backbone, early_layers, late_layers):
+    if freeze_backbone == "partial":
         for param in model.parameters():
             param.requires_grad = False
 
-    in_features = model.classifier.in_features
-    model.classifier = get_output_layer(
+        for param in late_layers.parameters():
+            param.requires_grad = True
+
+    elif freeze_backbone is True:
+        for param in model.parameters():
+            param.requires_grad = False
+
+    elif freeze_backbone is False:
+        for param in model.parameters():
+            param.requires_grad = True
+
+    else:
+        raise ValueError(f"freeze_backbone inválido: {freeze_backbone}")
+
+    object.__setattr__(model, "early_layers", early_layers)
+    object.__setattr__(model, "late_layers", late_layers)
+
+
+def build_convnext_tiny(num_classes=5, freeze_backbone=True, method=None):
+    model = convnext_tiny(weights=ConvNeXt_Tiny_Weights.DEFAULT)
+
+    early_layers = model.features[:6]
+    late_layers = model.features[6:]
+
+    configure_backbone(
+        model, freeze_backbone, early_layers, late_layers
+    )
+
+    in_features = model.classifier[-1].in_features
+
+    model.classifier[-1] = get_output_layer(
         in_features, num_classes, method
     )
 
+    object.__setattr__(model, "head", model.classifier[-1])
+
     return model
 
+
 def build_dinov2(num_classes=5, freeze_backbone=True, method=None):
-    model = torch.hub.load(
-        "facebookresearch/dinov2",
-        "dinov2_vits14"
+    model = timm.create_model(
+        "vit_small_patch14_dinov2.lvd142m",
+        pretrained=True,
+        num_classes=0
     )
 
-    if freeze_backbone:
-        for param in model.parameters():
-            param.requires_grad = False
+    early_layers = model.blocks[:-2]
+    late_layers = model.blocks[-2:]
 
-    in_features = model.embed_dim
+    configure_backbone(
+        model, freeze_backbone, early_layers, late_layers
+    )
+
+    in_features = model.num_features
+
     model.head = get_output_layer(
         in_features, num_classes, method
     )
 
     return model
 
-def build_resnet18(num_classes=5, freeze_backbone=True, method=None):
-    model = resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)
 
-    if freeze_backbone:
-        for param in model.parameters():
-            param.requires_grad = False
-
-    in_features = model.fc.in_features
-    model.fc = get_output_layer(
-        in_features, num_classes, method
+def build_vit_tiny(num_classes=5, freeze_backbone=True, method=None):
+    model = timm.create_model(
+        "vit_tiny_patch16_224",
+        pretrained=True,
+        num_classes=0
     )
 
-    return model
+    early_layers = model.blocks[:-2]
+    late_layers = model.blocks[-2:]
 
-def build_resnet50(num_classes=5, freeze_backbone=True, method=None):
-    model = resnet50(weights=ResNet50_Weights.IMAGENET1K_V1)
-
-    if freeze_backbone:
-        for param in model.parameters():
-            param.requires_grad = False
-
-    in_features = model.fc.in_features
-    model.fc = get_output_layer(
-        in_features, num_classes, method
+    configure_backbone(
+        model, freeze_backbone, early_layers, late_layers
     )
 
-    return model
+    in_features = model.num_features
 
-def build_vgg16(num_classes=5, freeze_backbone=True, method=None):
-    model = vgg16(weights=VGG16_Weights.DEFAULT)
-
-    if freeze_backbone:
-        for param in model.parameters():
-            param.requires_grad = False
-
-    in_features = model.classifier[-1].in_features
-    model.classifier[-1] = get_output_layer(
-        in_features, num_classes, method
-    )
-
-    return model
-
-def build_convnext_tiny(num_classes=5, freeze_backbone=True, method=None):
-    model = convnext_tiny(weights=ConvNeXt_Tiny_Weights.DEFAULT)
-
-    if freeze_backbone:
-        for param in model.parameters():
-            param.requires_grad = False
-
-    in_features = model.classifier[-1].in_features
-    model.classifier[-1] = get_output_layer(
+    model.head = get_output_layer(
         in_features, num_classes, method
     )
 
