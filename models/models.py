@@ -4,7 +4,9 @@ import torch.nn as nn
 import timm
 from torchvision.models import (
     convnext_tiny,
-    ConvNeXt_Tiny_Weights
+    ConvNeXt_Tiny_Weights,
+    efficientnet_v2_s,
+    EfficientNet_V2_S_Weights
 )
 
 from coral_pytorch.layers import CoralLayer
@@ -110,5 +112,27 @@ def build_vit_tiny(num_classes=5, freeze_backbone=True, method=None):
     model.head = get_output_layer(
         in_features, num_classes, method
     )
+
+    return model
+
+def build_efficientnetv2(num_classes=5, freeze_backbone=True, method=None):
+    model = efficientnet_v2_s(
+        weights=EfficientNet_V2_S_Weights.DEFAULT
+    )
+
+    early_layers = model.features[:6]
+    late_layers = model.features[6:]
+
+    configure_backbone(
+        model, freeze_backbone, early_layers, late_layers
+    )
+
+    in_features = model.classifier[-1].in_features
+
+    model.classifier[-1] = get_output_layer(
+        in_features, num_classes, method
+    )
+
+    object.__setattr__(model, "head", model.classifier[-1])
 
     return model
