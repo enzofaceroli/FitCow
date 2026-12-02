@@ -22,6 +22,7 @@ def train_model(
     num_classes=5,
     epochs=10,
     tensor_weights=None,
+    scheduler=None,
     logger=None
 ):
     model.to(device)
@@ -87,6 +88,9 @@ def train_model(
 
             correct += torch.sum(predicted == labels).item()
             total += batch_size
+
+        if scheduler is not None:
+            scheduler.step()
 
         epoch_loss = running_loss / total
         acc = 100.0 * correct / total
