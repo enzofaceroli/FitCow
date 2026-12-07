@@ -9,12 +9,9 @@ from data_loader.data_loader import get_fitcow_loaders
 from tests.tests import TESTS
 
 from models.models import (
-    build_densenet121,
     build_dinov2,
-    build_resnet18,
-    build_vgg16,
-    build_resnet50,
-    build_convnext_tiny
+    build_convnext_tiny,
+    build_vit_tiny
 )
 
 from utils.train import train_model
@@ -24,12 +21,9 @@ from utils.logger import log_test
 
 def get_model(exp_config, num_classes, method):
     models = {
-        "resnet50": build_resnet50,
         "dinov2": build_dinov2,
-        "densenet121": build_densenet121,
-        "vgg16": build_vgg16,
-        "resnet18": build_resnet18,
-        "convnext_tiny": build_convnext_tiny
+        "convnext_tiny": build_convnext_tiny,
+        "vit_tiny": build_vit_tiny
     }
 
     model_name = exp_config["model"]
@@ -41,7 +35,7 @@ def get_model(exp_config, num_classes, method):
     return models[model_name](num_classes, freeze_backbone, method)
 
 def main():
-    os.makedirs("coral_results", exist_ok=True)
+    os.makedirs("JBCS_results", exist_ok=True)
 
     dataset_path = "assets/Dataset"
 
@@ -70,7 +64,7 @@ def main():
     for exp in TESTS:
         exp_name = (
             f"{exp.get('method', 'none')}_"
-            f"model_{exp['model']}_"
+            f"{exp['model']}_"
             f"bs{exp['batch_size']}_"
             f"lr{exp['learning_rate']}_"
             f"epochs{exp['epochs']}"
@@ -92,7 +86,7 @@ def main():
 
         global_cm = np.zeros((5, 5), dtype=int)
         
-        base_path = f"results/{exp['method']}/{exp['model']}/{exp_name}"
+        base_path = f"JBCS_results/{exp['freeze_backbone']}/{exp['method']}/{exp['model']}/{exp_name}"
     
         os.makedirs(base_path, exist_ok=True)
         os.makedirs(f"{base_path}/weights", exist_ok=True)
@@ -136,10 +130,58 @@ def main():
             if exp.get("method") is None:
                 criterion = torch.nn.CrossEntropyLoss(weight=tensor_weights)
 
-            optimizer = torch.optim.AdamW(
-                model.parameters(),
-                lr=exp["learning_rate"],
-                weight_decay=1e-4
+            freeze_backbone = exp["freeze_backbone"]
+
+            if freeze_backbone is True:
+                optimizer = torch.optim.AdamW(
+                    model.parameters(),
+                    lr=exp["learning_rate"],
+                    weight_decay=1e-4
+                )
+
+            elif freeze_backbone is False:
+                late_params = [
+                    p for p in model.late_layers.parameters()
+                    if p.requires_grad
+                ]
+
+                head_params = [
+                    p for p in model.head.parameters()
+                    if p.requires_grad
+                ]
+
+                excluded = {id(p) for p in late_params + head_params}
+
+                early_params = [
+                    p for p in model.parameters()
+                    if p.requires_grad and id(p) not in excluded
+                ]
+
+                optimizer = torch.optim.AdamW([
+                    {"params": early_params, "lr": 5e-6},
+                    {"params": late_params, "lr": 2e-5},
+                    {"params": head_params, "lr": 1e-3},
+                ], weight_decay=1e-2)
+
+            elif freeze_backbone == "partial":
+                optimizer = torch.optim.AdamW([
+                    {
+                        "params": [p for p in model.late_layers.parameters() if p.requires_grad],
+                        "lr": 2e-5
+                    },
+                    {
+                        "params": [p for p in model.head.parameters() if p.requires_grad],
+                        "lr": 1e-3
+                    },
+                ], weight_decay=1e-2)
+
+            else:
+                raise ValueError(f"freeze_backbone inválido: {freeze_backbone}")
+
+            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                optimizer,
+                T_max=exp["epochs"],
+                eta_min=0
             )
 
             (
@@ -156,6 +198,7 @@ def main():
                 criterion=criterion,
                 optimizer=optimizer,
                 device=device,
+                scheduler=scheduler,
                 tensor_weights=tensor_weights,
                 method=exp.get("method", None),
                 epochs=exp["epochs"]
@@ -215,6 +258,8 @@ def main():
         log_data = {
             "experiment_name": exp_name,
             "model": exp["model"],
+            "method": exp.get("method", "none"),
+            "freeze_backbone": exp["freeze_backbone"],
             "batch_size": exp["batch_size"],
             "learning_rate": exp["learning_rate"],
             "epochs": exp["epochs"],
@@ -236,6 +281,14 @@ def main():
             csv_path=csv_path,
             data=log_data
         )
+        
+        if exp["freeze_backbone"] is True:
+            pd.DataFrame([log_data]).to_csv(
+                "JBCS_Results/results.csv",
+                mode="a",
+                header=not os.path.exists("JBCS_Results/results.csv"),
+                index=False
+            )
 
         plot_confusion_matrix(global_cm, class_names, cm_path)
 
