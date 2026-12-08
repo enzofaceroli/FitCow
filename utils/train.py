@@ -7,7 +7,7 @@ from coral_pytorch.dataset import (
     corn_label_from_logits
 )
 from coral_pytorch.losses import coral_loss, corn_loss
-
+from sklearn.metrics import f1_score
 from utils.evaluate import evaluate_model
 
 
@@ -30,11 +30,13 @@ def train_model(
     acc_history = []
     mae_history = []
     loss_history = []
+    f1_history = []
 
     eval_acc_history = []
     eval_mae_history = []
     eval_loss_history = []
-
+    eval_f1_history = []
+    
     if method not in (None, "coral", "corn"):
         raise ValueError(f"Invalid method: {method}")
     
@@ -50,6 +52,9 @@ def train_model(
         running_mae = 0.0
         correct = 0
         total = 0
+        
+        all_preds = []   
+        all_labels = []
 
         train_bar = tqdm(train_loader, desc="Training", leave=False)
 
@@ -88,6 +93,9 @@ def train_model(
 
             correct += torch.sum(predicted == labels).item()
             total += batch_size
+            
+            all_preds.extend(predicted.detach().cpu().numpy())
+            all_labels.extend(labels.detach().cpu().numpy())
 
         if scheduler is not None:
             scheduler.step()
@@ -95,12 +103,14 @@ def train_model(
         epoch_loss = running_loss / total
         acc = 100.0 * correct / total
         mae = (running_mae / total) * 0.5
+        macro_f1 = f1_score(all_labels, all_preds, average="macro", zero_division=0)
 
         acc_history.append(acc)
         mae_history.append(mae)
         loss_history.append(epoch_loss)
+        f1_history.append(macro_f1)
 
-        eval_acc, eval_mae, cm, avg_eval_loss = evaluate_model(
+        eval_acc, eval_mae, eval_macro_f1, cm, avg_eval_loss = evaluate_model(
             model=model,
             test_loader=test_loader,
             criterion=criterion,
@@ -112,16 +122,19 @@ def train_model(
         eval_acc_history.append(eval_acc)
         eval_mae_history.append(eval_mae)
         eval_loss_history.append(avg_eval_loss)
+        eval_f1_history.append(eval_macro_f1)
 
         print(
             f"Epoch [{epoch + 1}/{epochs}] - "
             f"Loss: {epoch_loss:.4f} - "
             f"Acc: {acc:.2f}% - "
+            f"Macro F1: {macro_f1:.4f} - "
             f"MAE: {mae:.4f}"
         )
 
         print(
             f"Eval Acc: {eval_acc:.2f}% - "
+            f"Eval Macro F1: {eval_macro_f1:.4f} - "
             f"Eval MAE: {eval_mae:.4f} - "
             f"Loss: {avg_eval_loss:.4f}"
         )
@@ -130,7 +143,9 @@ def train_model(
         acc_history,
         mae_history,
         loss_history,
+        f1_history,
         eval_acc_history,
         eval_mae_history,
-        eval_loss_history
+        eval_loss_history,
+        eval_f1_history
     )

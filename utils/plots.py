@@ -138,9 +138,11 @@ def plot_training_curves(
     acc_history,
     mae_history,
     loss_history,
+    f1_history,
     eval_acc_history,
     eval_mae_history,
     eval_loss_history,
+    eval_f1_history,
     save_path=None
 ):
     if save_path:
@@ -149,7 +151,8 @@ def plot_training_curves(
     paths = {
         "loss": os.path.join(save_path, "plot_loss.pdf") if save_path else None,
         "accuracy": os.path.join(save_path, "plot_accuracy.pdf") if save_path else None,
-        "mae": os.path.join(save_path, "plot_mae.pdf") if save_path else None
+        "mae": os.path.join(save_path, "plot_mae.pdf") if save_path else None,
+        "macro_f1": os.path.join(save_path, "plot_macro_f1.pdf") if save_path else None
     }
 
     _save_curve(
@@ -158,9 +161,6 @@ def plot_training_curves(
         title="Training and Validation Loss",
         ylabel="Loss",
         save_path=paths["loss"]
-    ) if save_path else _save_curve(
-        loss_history, eval_loss_history,
-        "Training and Validation Loss", "Loss", None
     )
 
     _save_curve(
@@ -169,9 +169,6 @@ def plot_training_curves(
         title="Training and Validation Accuracy",
         ylabel="Accuracy (%)",
         save_path=paths["accuracy"]
-    ) if save_path else _save_curve(
-        acc_history, eval_acc_history,
-        "Training and Validation Accuracy", "Accuracy (%)", None
     )
 
     _save_curve(
@@ -180,7 +177,12 @@ def plot_training_curves(
         title="Training and Validation MAE",
         ylabel="MAE (BCS points)",
         save_path=paths["mae"]
-    ) if save_path else _save_curve(
-        mae_history, eval_mae_history,
-        "Training and Validation MAE", "MAE (BCS points)", None
+    )
+
+    _save_curve(  # <--- NOVO
+        f1_history,
+        eval_f1_history,
+        title="Training and Validation Macro F1",
+        ylabel="Macro F1",
+        save_path=paths["macro_f1"]
     )

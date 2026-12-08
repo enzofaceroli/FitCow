@@ -2,7 +2,7 @@ import torch
 import numpy as np
 
 from tqdm import tqdm
-from sklearn.metrics import confusion_matrix
+from sklearn.metrics import confusion_matrix, f1_score, recall_score
 
 from coral_pytorch.dataset import (
     proba_to_label,
@@ -10,6 +10,7 @@ from coral_pytorch.dataset import (
     corn_label_from_logits
 )
 from coral_pytorch.losses import coral_loss, corn_loss
+
 
 def evaluate_model(
     model,
@@ -85,6 +86,14 @@ def evaluate_model(
     acc = (all_preds == all_labels).mean() * 100.0
     mae = np.abs(all_preds - all_labels).mean() * mae_step
 
+    macro_f1 = f1_score(
+        all_labels,
+        all_preds,
+        labels=np.arange(num_classes),
+        average="macro",
+        zero_division=0
+    )
+
     cm = confusion_matrix(
         all_labels,
         all_preds,
@@ -93,4 +102,4 @@ def evaluate_model(
 
     avg_loss = total_loss / total
 
-    return acc, mae, cm, avg_loss
+    return acc, mae, macro_f1, cm, avg_loss

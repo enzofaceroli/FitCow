@@ -1,29 +1,29 @@
 TESTS = [
     {
-        "model": "vit_tiny",
+        "model": "convnext_tiny",
         "batch_size": 8,
         "learning_rate": 1e-4,
-        "epochs": 45,
-        "freeze_backbone": True,
+        "epochs": 30,
+        "freeze_backbone": False,
         "augmentation": True,
-        "method": "coral"
-    }
-    # {
+        "method": None
+    },
+    #     {
     #     "model": "convnext_tiny",
     #     "batch_size": 8,
     #     "learning_rate": 1e-4,
     #     "epochs": 30,
-    #     "freeze_backbone": True,
+    #     "freeze_backbone": False,
     #     "augmentation": True,
     #     "method": "coral"
     # },
-    # {
-    #     "model": "dinov2",
+    #     {
+    #     "model": "convnext_tiny",
     #     "batch_size": 8,
     #     "learning_rate": 1e-4,
     #     "epochs": 30,
-    #     "freeze_backbone": True,
+    #     "freeze_backbone": False,
     #     "augmentation": True,
-    #     "method": "coral"
-    # }
+    #     "method": "corn"
+    # },    
 ]

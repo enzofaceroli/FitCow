@@ -35,7 +35,7 @@ def get_model(exp_config, num_classes, method):
     return models[model_name](num_classes, freeze_backbone, method)
 
 def main():
-    os.makedirs("JBCS_results", exist_ok=True)
+    os.makedirs("JBCS_results/results.csv", exist_ok=True)
 
     dataset_path = "assets/Dataset"
 
@@ -75,14 +75,17 @@ def main():
         fold_accs = []
         fold_maes = []
         fold_losses = []
+        fold_f1s = []
 
         global_acc_history = {}
         global_mae_history = {}
         global_loss_history = {}
+        global_f1_history = {}
 
         global_eval_acc_history = {}
         global_eval_mae_history = {}
         global_eval_loss_history = {}
+        global_eval_f1_history = {}
 
         global_cm = np.zeros((5, 5), dtype=int)
         
@@ -188,9 +191,11 @@ def main():
                 acc_history,
                 mae_history,
                 loss_history,
+                f1_history,
                 eval_acc_history,
                 eval_mae_history,
-                eval_loss_history
+                eval_loss_history,
+                eval_f1_history
             ) = train_model(
                 model=model,
                 train_loader=train_loader,
@@ -207,12 +212,14 @@ def main():
             global_acc_history[fold] = acc_history
             global_mae_history[fold] = mae_history
             global_loss_history[fold] = loss_history
+            global_f1_history[fold] = f1_history
 
             global_eval_acc_history[fold] = eval_acc_history
             global_eval_mae_history[fold] = eval_mae_history
             global_eval_loss_history[fold] = eval_loss_history
+            global_eval_f1_history[fold] = eval_f1_history
 
-            acc, mae, cm, final_eval_loss = evaluate_model(
+            acc, mae, macro_f1, cm, final_eval_loss = evaluate_model(
                 model=model,
                 test_loader=test_loader,
                 criterion=criterion,
@@ -228,6 +235,7 @@ def main():
             print(
                 f"Fold {fold} results:\n"
                 f"Acc = {acc:.2f}%\n"
+                f"Macro F1 = {macro_f1:.4f}\n"
                 f"MAE = {mae:.4f}\n"
                 f"Loss = {final_eval_loss:.4f}"
             )
@@ -235,23 +243,32 @@ def main():
             fold_accs.append(acc)
             fold_maes.append(mae)
             fold_losses.append(final_eval_loss)
+            fold_f1s.append(macro_f1)
 
             global_cm += cm
 
         mean_acc = np.mean(fold_accs)
         std_acc = np.std(fold_accs)
 
+        mean_f1 = np.mean(fold_f1s)  
+        std_f1 = np.std(fold_f1s)
+        
         mean_mae = np.mean(fold_maes)
         std_mae = np.std(fold_maes)
 
         mean_loss = np.mean(fold_losses)
         std_loss = np.std(fold_losses)
 
-        print(f"Experiment {exp_name} results:")
+        global_class_acc = (np.diag(global_cm) / np.maximum(global_cm.sum(axis=1), 1)) * 100
 
+        print(f"Experiment {exp_name} results:")
         print(f"Accuracy: {mean_acc:.2f} ± {std_acc:.3f}")
+        print(f"Macro F1: {mean_f1:.4f} ± {std_f1:.4f}")  
         print(f"MAE: {mean_mae:.4f} ± {std_mae:.4f}")
         print(f"Loss: {mean_loss:.4f} ± {std_loss:.4f}")
+        print("Aggregated Class Accuracy:")  
+        for idx, c_name in class_map.items():
+            print(f"  Class {c_name}: {global_class_acc[idx]:.2f}%")
 
         class_names = list(class_map.values())
 
@@ -266,14 +283,20 @@ def main():
             "augmentation": exp["augmentation"],
             "mean_accuracy": f"{mean_acc:.4f}",
             "std_accuracy": f"{std_acc:.4f}",
+            "mean_macro_f1": f"{mean_f1:.4f}",
+            "std_macro_f1": f"{std_f1:.4f}",
             "mean_mae": f"{mean_mae:.4f}",
             "std_mae": f"{std_mae:.4f}",
             "mean_loss": f"{mean_loss:.4f}",
             "std_loss": f"{std_loss:.4f}"
         }
 
+        for idx, c_name in class_map.items():
+            log_data[f"class_{c_name}_acc"] = f"{global_class_acc[idx]:.4f}"
+
         for i in range(5):
             log_data[f"fold_{i+1}_acc"] = f"{fold_accs[i]:.4f}"
+            log_data[f"fold_{i+1}_macro_f1"] = f"{fold_f1s[i]:.4f}"
             log_data[f"fold_{i+1}_mae"] = f"{fold_maes[i]:.4f}"
             log_data[f"fold_{i+1}_loss"] = f"{fold_losses[i]:.4f}"
 
@@ -284,9 +307,9 @@ def main():
         
         if exp["freeze_backbone"] is True:
             pd.DataFrame([log_data]).to_csv(
-                "JBCS_Results/results.csv",
+                "JBCS_results/results.csv",
                 mode="a",
-                header=not os.path.exists("JBCS_Results/results.csv"),
+                header=not os.path.exists("JBCS_results/results.csv"),
                 index=False
             )
 
@@ -296,9 +319,11 @@ def main():
             global_acc_history,
             global_mae_history,
             global_loss_history,
+            global_f1_history,
             global_eval_acc_history,
             global_eval_mae_history,
             global_eval_loss_history,
+            global_eval_f1_history,
             graph_path
         )
 
